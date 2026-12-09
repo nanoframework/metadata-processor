@@ -545,6 +545,10 @@ namespace nanoFramework.Tools.MetadataProcessor
             {
                 StringTable.GetOrCreateStringId(Path.ChangeExtension(resource.Name, ".nanoresources"));
             }
+            foreach (var resource in ImportedResourceFiles)
+            {
+                StringTable.GetOrCreateStringId(resource.Name);
+            }
 
             StringTable.Freeze();
         }
@@ -610,6 +614,9 @@ namespace nanoFramework.Tools.MetadataProcessor
         public nanoTypeSpecificationsTable TypeSpecificationsTable { get; private set; }
 
         public nanoResourcesTable ResourcesTable { get; private set; }
+
+        internal List<nanoResourcesTable.ImportedResourceFile> ImportedResourceFiles { get; } =
+            new List<nanoResourcesTable.ImportedResourceFile>();
 
         public nanoResourceDataTable ResourceDataTable { get; private set; }
 

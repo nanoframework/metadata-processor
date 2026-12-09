@@ -326,6 +326,15 @@ namespace nanoFramework.Tools.MetadataProcessor.MsBuildTask
                     Verbose,
                     IsCoreLibrary);
 
+                if (ImportResources != null)
+                {
+                    foreach (ITaskItem resource in ImportResources)
+                    {
+                        _assemblyBuilder.TablesContext.ImportedResourceFiles.Add(
+                            nanoResourcesTable.ReadImportedResourceFile(resource.GetMetadata("FullPath")));
+                    }
+                }
+
                 Log.LogMessage(MessageImportance.Low, "[MDP] Tables context built:");
                 LogTablesDetailed();
 
@@ -356,6 +365,11 @@ namespace nanoFramework.Tools.MetadataProcessor.MsBuildTask
 
                 if (Verbose)
                 {
+                    if (originalConsoleOut != null)
+                    {
+                        Console.SetOut(originalConsoleOut);
+                    }
+
                     logWriter?.Close();
                     logOutputStream?.Close();
                 }
