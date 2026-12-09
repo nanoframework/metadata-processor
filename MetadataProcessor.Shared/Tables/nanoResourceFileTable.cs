@@ -24,7 +24,7 @@ namespace nanoFramework.Tools.MetadataProcessor
         /// <summary>
         /// List of resource fiels data for producing correct output records.
         /// </summary>
-        private readonly IList<Tuple<ushort, uint>> _resouces = new List<Tuple<ushort, uint>>();
+        private readonly IList<Tuple<ushort, uint, uint?>> _resouces = new List<Tuple<ushort, uint, uint?>>();
 
         public NanoClrTable TableIndex => NanoClrTable.TBL_ResourcesFiles;
 
@@ -52,7 +52,13 @@ namespace nanoFramework.Tools.MetadataProcessor
             var correctFileName = Path.ChangeExtension(item.Name, ".nanoresources");
             var nameStringId = _context.StringTable.GetOrCreateStringId(correctFileName);
 
-            _resouces.Add(new Tuple<ushort, uint>(nameStringId, count));
+            _resouces.Add(new Tuple<ushort, uint, uint?>(nameStringId, count, null));
+        }
+
+        internal void AddResourceFile(string name, uint count, uint resourceIndex)
+        {
+            var nameStringId = _context.StringTable.GetOrCreateStringId(name);
+            _resouces.Add(new Tuple<ushort, uint, uint?>(nameStringId, count, resourceIndex));
         }
 
         /// <inheritdoc/>
@@ -71,7 +77,7 @@ namespace nanoFramework.Tools.MetadataProcessor
                 writer.WriteUInt16(item.Item1);
                 writer.WriteUInt16(0x0); // paddding
 
-                writer.WriteUInt32(offset);
+                writer.WriteUInt32(item.Item3 ?? offset);
                 offset += 8; // Size of resource table record
             }
 
