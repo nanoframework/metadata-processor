@@ -54,6 +54,134 @@ namespace nanoFramework.Tools.MetadataProcessor.Tests.Core
         }
 
         [TestMethod]
+        public void LegacyEmbeddedResourcesProduceExpectedPe()
+        {
+            byte[] pe = WriteLegacyResourcesAssembly(null);
+            int resources = (int)BitConverter.ToUInt32(pe, 36 + 11 * 4);
+            int data = (int)BitConverter.ToUInt32(pe, 36 + 12 * 4);
+            int strings = (int)BitConverter.ToUInt32(pe, 36 + 13 * 4);
+            int files = (int)BitConverter.ToUInt32(pe, 36 + 16 * 4);
+            int filesEnd = (int)BitConverter.ToUInt32(pe, 36 + 17 * 4) - pe[108 + 16];
+            Assert.AreEqual(24, filesEnd - files);
+            AssertFile(pe, files, strings, "Legacy.nanoresources", 3, 0);
+            AssertResource(pe, resources, data, 0, -23964, 4, new byte[] { 17, 34, 51, 68, 85 });
+            AssertResource(pe, resources, data, 1, -12689, 1, new byte[]
+            {
+                2, 0, 0, 0, 2, 0, 0, 0, 0, 0, 16, 0, 0, 248, 0, 70, 24, 64, 24, 166
+            });
+            AssertResource(pe, resources, data, 2, 3317, 3, Encoding.UTF8.GetBytes("legacy text\0"));
+            Assert.AreEqual((short)0x7fff, BitConverter.ToInt16(pe, resources + 3 * 8));
+        }
+
+        [TestMethod]
+        public void MatchingImportedFilePreservesLegacyPe()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try
+            {
+                string path = Path.Combine(directory, "Legacy.nanoresources");
+                WriteNanoResources(path, new[]
+                {
+                    (Id: (short)123, Kind: (byte)4, Data: new byte[] { 99, 98, 97 }),
+                    (Id: (short)124, Kind: (byte)3, Data: Encoding.UTF8.GetBytes("ignored\0"))
+                }, interleaved: true);
+                CollectionAssert.AreEqual(WriteLegacyResourcesAssembly(null), WriteLegacyResourcesAssembly(path));
+            }
+            finally
+            {
+                Directory.Delete(directory, true);
+            }
+        }
+
+        [TestMethod]
+        public void ImportedResourcesWithoutEmbeddedFilesReachPe()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try
+            {
+                string path = Path.Combine(directory, "Only.nanoresources");
+                WriteNanoResources(path, new[]
+                {
+                    (Id: (short)4, Kind: (byte)4, Data: new byte[] { 1, 2, 3 }),
+                    (Id: (short)8, Kind: (byte)1, Data: new byte[] { 4, 5 })
+                });
+                var assembly = TestObjectHelper.GetTestNFAppAssemblyDefinitionWithLoadHints();
+                assembly.MainModule.Resources.Clear();
+                var builder = new nanoAssemblyBuilder(assembly, false);
+                builder.TablesContext.ImportedResourceFiles.Add(nanoResourcesTable.ReadImportedResourceFile(path));
+                using (var initial = new MemoryStream())
+                using (var writer = new BinaryWriter(initial))
+                {
+                    builder.Write(nanoBinaryWriter.CreateLittleEndianBinaryWriter(writer));
+                }
+                builder.Minimize();
+                using (var final = new MemoryStream())
+                using (var writer = new BinaryWriter(final))
+                {
+                    builder.Write(nanoBinaryWriter.CreateLittleEndianBinaryWriter(writer));
+                    byte[] pe = final.ToArray();
+                    int resources = (int)BitConverter.ToUInt32(pe, 36 + 11 * 4);
+                    int data = (int)BitConverter.ToUInt32(pe, 36 + 12 * 4);
+                    int strings = (int)BitConverter.ToUInt32(pe, 36 + 13 * 4);
+                    int files = (int)BitConverter.ToUInt32(pe, 36 + 16 * 4);
+                    AssertFile(pe, files, strings, "Only.nanoresources", 2, 0);
+                    AssertResource(pe, resources, data, 0, 4, 4, new byte[] { 1, 2, 3 });
+                    AssertResource(pe, resources, data, 1, 8, 1, new byte[] { 4, 5 });
+                }
+            }
+            finally
+            {
+                Directory.Delete(directory, true);
+            }
+        }
+
+        [TestMethod]
+        public void LegacyInterleavedImportedResourcesReachPe()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try
+            {
+                string path = Path.Combine(directory, "Only.nanoresources");
+                WriteNanoResources(path, new[]
+                {
+                    (Id: (short)4, Kind: (byte)4, Data: new byte[] { 1, 2, 3 }),
+                    (Id: (short)8, Kind: (byte)3, Data: Encoding.UTF8.GetBytes("legacy\0"))
+                }, interleaved: true);
+
+                var assembly = TestObjectHelper.GetTestNFAppAssemblyDefinitionWithLoadHints();
+                assembly.MainModule.Resources.Clear();
+                var builder = new nanoAssemblyBuilder(assembly, false);
+                builder.TablesContext.ImportedResourceFiles.Add(nanoResourcesTable.ReadImportedResourceFile(path));
+                using (var initial = new MemoryStream())
+                using (var writer = new BinaryWriter(initial))
+                {
+                    builder.Write(nanoBinaryWriter.CreateLittleEndianBinaryWriter(writer));
+                }
+                builder.Minimize();
+                using (var final = new MemoryStream())
+                using (var writer = new BinaryWriter(final))
+                {
+                    builder.Write(nanoBinaryWriter.CreateLittleEndianBinaryWriter(writer));
+                    byte[] pe = final.ToArray();
+                    int resources = (int)BitConverter.ToUInt32(pe, 36 + 11 * 4);
+                    int data = (int)BitConverter.ToUInt32(pe, 36 + 12 * 4);
+                    int strings = (int)BitConverter.ToUInt32(pe, 36 + 13 * 4);
+                    int files = (int)BitConverter.ToUInt32(pe, 36 + 16 * 4);
+                    AssertFile(pe, files, strings, "Only.nanoresources", 2, 0);
+                    AssertResource(pe, resources, data, 0, 4, 4, new byte[] { 1, 2, 3 });
+                    AssertResource(pe, resources, data, 1, 8, 3, Encoding.UTF8.GetBytes("legacy\0"));
+                }
+            }
+            finally
+            {
+                Directory.Delete(directory, true);
+            }
+        }
+
+        [TestMethod]
         public void ImportedResourcesSurviveMinimizeAndRemainGroupedInPe()
         {
             string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
@@ -62,6 +190,7 @@ namespace nanoFramework.Tools.MetadataProcessor.Tests.Core
             {
                 string first = Path.Combine(directory, "First.nanoresources");
                 string second = Path.Combine(directory, "Second.nanoresources");
+                string overlap = Path.Combine(directory, "Legacy.nanoresources");
                 WriteNanoResources(first, new[]
                 {
                     (Id: (short)25, Kind: (byte)2, Data: new byte[] { 9, 8, 7 }),
@@ -71,6 +200,10 @@ namespace nanoFramework.Tools.MetadataProcessor.Tests.Core
                 WriteNanoResources(second, new[]
                 {
                     (Id: (short)-5, Kind: (byte)4, Data: new byte[] { 6, 7 })
+                });
+                WriteNanoResources(overlap, new[]
+                {
+                    (Id: (short)123, Kind: (byte)4, Data: new byte[] { 99 })
                 });
 
                 var assembly = TestObjectHelper.GetTestNFAppAssemblyDefinitionWithLoadHints();
@@ -87,6 +220,7 @@ namespace nanoFramework.Tools.MetadataProcessor.Tests.Core
                 }
 
                 var builder = new nanoAssemblyBuilder(assembly, false);
+                builder.TablesContext.ImportedResourceFiles.Add(nanoResourcesTable.ReadImportedResourceFile(overlap));
                 builder.TablesContext.ImportedResourceFiles.Add(nanoResourcesTable.ReadImportedResourceFile(first));
                 builder.TablesContext.ImportedResourceFiles.Add(nanoResourcesTable.ReadImportedResourceFile(second));
                 using (var initial = new MemoryStream())
@@ -108,9 +242,12 @@ namespace nanoFramework.Tools.MetadataProcessor.Tests.Core
                 int data = (int)BitConverter.ToUInt32(pe, 36 + 12 * 4);
                 int strings = (int)BitConverter.ToUInt32(pe, 36 + 13 * 4);
                 int files = (int)BitConverter.ToUInt32(pe, 36 + 16 * 4);
+                int filesEnd = (int)BitConverter.ToUInt32(pe, 36 + 17 * 4) - pe[108 + 16];
+                Assert.AreEqual(3 * 24, filesEnd - files);
                 AssertFile(pe, files, strings, "Legacy.nanoresources", 1, 0);
                 AssertFile(pe, files + 24, strings, "First.nanoresources", 3, 1);
                 AssertFile(pe, files + 48, strings, "Second.nanoresources", 1, 4);
+                AssertResource(pe, resources, data, 0, 4672, 3, Encoding.UTF8.GetBytes("legacy\0"));
                 AssertResource(pe, resources, data, 1, -5, 3, new byte[] { 65, 0 });
                 AssertResource(pe, resources, data, 2, 10, 1, new byte[] { 1, 2, 3, 4, 5 });
                 AssertResource(pe, resources, data, 3, 25, 2, new byte[] { 9, 8, 7 });
@@ -145,6 +282,15 @@ namespace nanoFramework.Tools.MetadataProcessor.Tests.Core
                     (Id: (short)1, Kind: (byte)4, Data: new byte[] { 1 })
                 });
                 Assert.ThrowsExactly<InvalidDataException>(() => nanoResourcesTable.ReadImportedResourceFile(path));
+                WriteNanoResources(path, new[]
+                {
+                    (Id: (short)1, Kind: (byte)3, Data: new byte[] { 0 }),
+                    (Id: (short)1, Kind: (byte)4, Data: new byte[] { 1 })
+                }, interleaved: true);
+                Assert.ThrowsExactly<InvalidDataException>(() => nanoResourcesTable.ReadImportedResourceFile(path));
+                valid = File.ReadAllBytes(path);
+                File.WriteAllBytes(path, valid.Take(valid.Length - 1).ToArray());
+                Assert.ThrowsExactly<InvalidDataException>(() => nanoResourcesTable.ReadImportedResourceFile(path));
             }
             finally
             {
@@ -153,7 +299,62 @@ namespace nanoFramework.Tools.MetadataProcessor.Tests.Core
             Assert.ThrowsExactly<FileNotFoundException>(() => nanoResourcesTable.ReadImportedResourceFile(path));
         }
 
-        private static void WriteNanoResources(string path, (short Id, byte Kind, byte[] Data)[] records)
+        [TestMethod]
+        public void AmbiguousImportedResourceLayoutsFailExplicitly()
+        {
+            string path = Path.GetTempFileName();
+            try
+            {
+                WriteNanoResources(path, new[]
+                {
+                    (Id: (short)1, Kind: (byte)4, Data: new byte[] { 3, 0, 4, 0, 8, 0, 0, 0 }),
+                    (Id: (short)2, Kind: (byte)4, Data: new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 })
+                });
+                Assert.ThrowsExactly<InvalidDataException>(() => nanoResourcesTable.ReadImportedResourceFile(path));
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        private static byte[] WriteLegacyResourcesAssembly(string importedPath)
+        {
+            var assembly = TestObjectHelper.GetTestNFAppAssemblyDefinitionWithLoadHints();
+            assembly.MainModule.Resources.Clear();
+            using (var stream = new MemoryStream())
+            {
+                using (var resourceWriter = new ResourceWriter(stream))
+                {
+                    resourceWriter.AddResource("Greeting", "legacy text");
+                    resourceWriter.AddResource("Payload", new byte[] { 17, 34, 51, 68, 85 });
+                    resourceWriter.AddResource("Picture", TestObjectHelper.GetResourceStreamContent("bmp.bmp"));
+                    resourceWriter.Generate();
+                    assembly.MainModule.Resources.Add(new EmbeddedResource(
+                        "Legacy.resources", ManifestResourceAttributes.Private, stream.ToArray()));
+                }
+            }
+
+            var builder = new nanoAssemblyBuilder(assembly, false);
+            if (importedPath != null)
+            {
+                builder.TablesContext.ImportedResourceFiles.Add(nanoResourcesTable.ReadImportedResourceFile(importedPath));
+            }
+            using (var initial = new MemoryStream())
+            using (var writer = new BinaryWriter(initial))
+            {
+                builder.Write(nanoBinaryWriter.CreateLittleEndianBinaryWriter(writer));
+            }
+            builder.Minimize();
+            using (var final = new MemoryStream())
+            using (var writer = new BinaryWriter(final))
+            {
+                builder.Write(nanoBinaryWriter.CreateLittleEndianBinaryWriter(writer));
+                return final.ToArray();
+            }
+        }
+
+        private static void WriteNanoResources(string path, (short Id, byte Kind, byte[] Data)[] records, bool interleaved = false)
         {
             using (var writer = new BinaryWriter(File.Create(path)))
             {
@@ -168,10 +369,17 @@ namespace nanoFramework.Tools.MetadataProcessor.Tests.Core
                     writer.Write(record.Kind);
                     writer.Write((byte)0);
                     writer.Write((uint)record.Data.Length);
+                    if (interleaved)
+                    {
+                        writer.Write(record.Data);
+                    }
                 }
-                foreach (var record in records)
+                if (!interleaved)
                 {
-                    writer.Write(record.Data);
+                    foreach (var record in records)
+                    {
+                        writer.Write(record.Data);
+                    }
                 }
             }
         }

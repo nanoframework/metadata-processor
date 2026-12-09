@@ -61,35 +61,68 @@ namespace nanoFramework.Tools.MetadataProcessor
                     throw new InvalidDataException($"Invalid nanoresources header in '{path}'.");
                 }
 
-                var result = new ImportedResourceFile { Name = Path.GetFileName(path) };
-                long payloadOffset = (long)dataOffset;
-                for (uint i = 0; i < count; i++)
+                // SDK files use a header table; legacy VS generators interleave headers and payloads.
+                ImportedResourceFile headerTable = ReadImportedResources(reader, path, headerSize, recordSize, count, true);
+                ImportedResourceFile interleaved = ReadImportedResources(reader, path, headerSize, recordSize, count, false);
+                if (headerTable != null && interleaved != null &&
+                    !headerTable.Resources.All(entry =>
+                        interleaved.Resources.TryGetValue(entry.Key, out var other) &&
+                        entry.Value.Item1 == other.Item1 && entry.Value.Item2.SequenceEqual(other.Item2)))
                 {
-                    stream.Position = (long)headerSize + (long)recordSize * i;
-                    short id = reader.ReadInt16();
-                    var kind = (ResourceKind)reader.ReadByte();
-                    reader.ReadByte();
-                    uint size = reader.ReadUInt32();
-                    if (kind < ResourceKind.Bitmap || kind > ResourceKind.Binary ||
-                        size > int.MaxValue || size > stream.Length - payloadOffset ||
-                        result.Resources.ContainsKey(id))
-                    {
-                        throw new InvalidDataException($"Invalid resource record {i} in '{path}'.");
-                    }
-
-                    stream.Position = payloadOffset;
-                    byte[] data = reader.ReadBytes((int)size);
-                    payloadOffset += size;
-                    result.Resources.Add(id, Tuple.Create(kind, data));
+                    throw new InvalidDataException($"Ambiguous nanoresources layout in '{path}'.");
                 }
 
-                if (payloadOffset != stream.Length)
+                ImportedResourceFile result = headerTable ?? interleaved;
+                if (result == null)
                 {
-                    throw new InvalidDataException($"Unexpected trailing data in '{path}'.");
+                    throw new InvalidDataException($"Invalid resource records in '{path}'.");
                 }
 
                 return result;
             }
+        }
+
+        private static ImportedResourceFile ReadImportedResources(
+            BinaryReader reader,
+            string path,
+            uint headerSize,
+            uint recordSize,
+            uint count,
+            bool headersFirst)
+        {
+            var stream = reader.BaseStream;
+            var result = new ImportedResourceFile { Name = Path.GetFileName(path) };
+            long payloadOffset = headersFirst ? (long)headerSize + (long)recordSize * count : headerSize;
+            for (uint i = 0; i < count; i++)
+            {
+                long recordOffset = headersFirst ? (long)headerSize + (long)recordSize * i : payloadOffset;
+                if (recordOffset > stream.Length - recordSize)
+                {
+                    return null;
+                }
+                stream.Position = recordOffset;
+                short id = reader.ReadInt16();
+                var kind = (ResourceKind)reader.ReadByte();
+                reader.ReadByte();
+                uint size = reader.ReadUInt32();
+                if (!headersFirst)
+                {
+                    payloadOffset = recordOffset + recordSize;
+                }
+                if (kind < ResourceKind.Bitmap || kind > ResourceKind.Binary ||
+                    size > int.MaxValue || size > stream.Length - payloadOffset ||
+                    result.Resources.ContainsKey(id))
+                {
+                    return null;
+                }
+
+                stream.Position = payloadOffset;
+                byte[] data = reader.ReadBytes((int)size);
+                payloadOffset += size;
+                result.Resources.Add(id, Tuple.Create(kind, data));
+            }
+
+            return payloadOffset == stream.Length ? result : null;
         }
 
         /// <summary>
@@ -124,7 +157,12 @@ namespace nanoFramework.Tools.MetadataProcessor
             nanoBinaryWriter writer)
         {
             var orderedResources = new SortedDictionary<short, Tuple<ResourceKind, byte[]>>();
-            bool groupByFile = _context.ImportedResourceFiles.Count != 0;
+            var embeddedNames = new HashSet<string>(
+                _resources.OfType<EmbeddedResource>().Select(item => Path.ChangeExtension(item.Name, ".nanoresources")),
+                StringComparer.Ordinal);
+            // Embedded resources retain precedence for legacy VS projects.
+            var importedFiles = _context.ImportedResourceFiles.Where(file => !embeddedNames.Contains(file.Name)).ToList();
+            bool groupByFile = importedFiles.Count != 0;
             uint resourceIndex = 0;
             var fileNames = new HashSet<string>(StringComparer.Ordinal);
             foreach (var item in _resources.OfType<EmbeddedResource>())
@@ -190,7 +228,7 @@ namespace nanoFramework.Tools.MetadataProcessor
 
             if (groupByFile)
             {
-                foreach (var file in _context.ImportedResourceFiles)
+                foreach (var file in importedFiles)
                 {
                     if (!fileNames.Add(file.Name))
                     {
