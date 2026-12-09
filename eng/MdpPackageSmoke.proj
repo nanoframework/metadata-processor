@@ -5,6 +5,106 @@
   </PropertyGroup>
   <UsingTask TaskName="nanoFramework.Tools.MetadataProcessor.MsBuildTask.MetaDataProcessorTask"
              AssemblyFile="$(PackageRoot)\tasks\$(TaskFramework)\nanoFramework.Tools.MetadataProcessor.MsBuildTask.dll" />
+  <UsingTask TaskName="VerifyImportConsole" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Fixture ParameterType="System.String" Required="true" />
+      <FixtureDirectory ParameterType="System.String" Required="true" />
+      <OutputDirectory ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Class" Language="cs"><![CDATA[
+        using System;
+        using System.IO;
+        using System.Linq;
+        using Microsoft.Build.Framework;
+        using Microsoft.Build.Utilities;
+
+        public class VerifyImportConsole : Task
+        {
+            [Required] public string Fixture { get; set; }
+            [Required] public string FixtureDirectory { get; set; }
+            [Required] public string OutputDirectory { get; set; }
+
+            private class TestEngine : IBuildEngine
+            {
+                public int Errors;
+                public string LastError;
+                public bool ContinueOnError => false;
+                public int LineNumberOfTaskNode => 0;
+                public int ColumnNumberOfTaskNode => 0;
+                public string ProjectFileOfTaskNode => "";
+                public void LogErrorEvent(BuildErrorEventArgs e) { Errors++; LastError = e.Message; }
+                public void LogWarningEvent(BuildWarningEventArgs e) { }
+                public void LogMessageEvent(BuildMessageEventArgs e) { }
+                public void LogCustomEvent(CustomBuildEventArgs e) { }
+                public bool BuildProjectFile(string projectFileName, string[] targetNames,
+                    System.Collections.IDictionary globalProperties, System.Collections.IDictionary targetOutputs)
+                    => throw new NotSupportedException();
+            }
+
+            public override bool Execute()
+            {
+                string testDirectory = Path.Combine(OutputDirectory, "console-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(testDirectory);
+                string invalid = Path.Combine(testDirectory, "invalid.nanoresources");
+                string valid = Path.Combine(testDirectory, "valid.nanoresources");
+                File.WriteAllBytes(invalid, new byte[] { 1 });
+                using (var writer = new BinaryWriter(File.Create(valid)))
+                {
+                    writer.Write(0xf995b0a8u); writer.Write(2u); writer.Write(20u);
+                    writer.Write(8u); writer.Write(1u);
+                    writer.Write((short)1); writer.Write((byte)4); writer.Write((byte)0);
+                    writer.Write(1u); writer.Write((byte)42);
+                }
+
+                foreach (string resource in new[] { Path.Combine(testDirectory, "missing.nanoresources"), invalid, valid })
+                {
+                    var engine = new TestEngine();
+                    var assembly = AppDomain.CurrentDomain.GetAssemblies().First(a =>
+                        a.GetName().Name == "nanoFramework.Tools.MetadataProcessor.MsBuildTask");
+                    var taskType = assembly.GetType("nanoFramework.Tools.MetadataProcessor.MsBuildTask.MetaDataProcessorTask");
+                    var task = (Task)Activator.CreateInstance(taskType);
+                    string output = Path.Combine(testDirectory, Path.GetFileNameWithoutExtension(resource) + ".pe");
+                    task.BuildEngine = engine;
+                    taskType.GetProperty("Parse").SetValue(task, Fixture);
+                    taskType.GetProperty("Compile").SetValue(task, output);
+                    taskType.GetProperty("LoadHints").SetValue(task,
+                        Directory.GetFiles(FixtureDirectory, "*.dll").Select(path => (ITaskItem)new TaskItem(path)).ToArray());
+                    taskType.GetProperty("ImportResources").SetValue(task, new ITaskItem[] { new TaskItem(resource) });
+                    taskType.GetProperty("Verbose").SetValue(task, true);
+                    TextWriter original = Console.Out;
+                    bool success;
+                    bool restored;
+                    try
+                    {
+                        success = task.Execute();
+                        restored = ReferenceEquals(original, Console.Out);
+                    }
+                    finally
+                    {
+                        Console.SetOut(original);
+                    }
+                    if (!restored || success != (resource == valid) || (engine.Errors == 0) != success ||
+                        (!success && (engine.LastError == null || !engine.LastError.Contains(resource))))
+                    {
+                        Log.LogError("Import {0}: success={1}, restored={2}, errors={3}, last error={4}.",
+                            resource, success, restored, engine.Errors, engine.LastError);
+                        return false;
+                    }
+                    if (success && (!File.ReadAllText(Path.ChangeExtension(output, "log.txt")).Contains("[MDP] Compiling assembly...") ||
+                        !File.ReadAllText(Path.ChangeExtension(output, "log.txt")).Contains("[MDP] Completed at:")))
+                    {
+                        Log.LogError("Successful import did not produce the verbose log.");
+                        return false;
+                    }
+                }
+                return true;
+            }
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
   <PropertyGroup>
     <CreateVsixContainer>true</CreateVsixContainer>
   </PropertyGroup>
@@ -38,5 +138,6 @@
     <Error Condition="!Exists('$(OutputDirectory)\Smoke.pe') or !Exists('$(OutputDirectory)\Smoke.pdbx')"
            Text="The packaged task did not generate PE and PDBX output." />
     <Error Condition="'@(WrittenFiles)' == ''" Text="The packaged task did not report FilesWritten." />
+    <VerifyImportConsole Fixture="$(Fixture)" FixtureDirectory="$(FixtureDirectory)" OutputDirectory="$(OutputDirectory)" />
   </Target>
 </Project>

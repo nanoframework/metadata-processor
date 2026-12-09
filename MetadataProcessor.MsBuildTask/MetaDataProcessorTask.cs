@@ -365,6 +365,11 @@ namespace nanoFramework.Tools.MetadataProcessor.MsBuildTask
 
                 if (Verbose)
                 {
+                    if (originalConsoleOut != null)
+                    {
+                        Console.SetOut(originalConsoleOut);
+                    }
+
                     logWriter?.Close();
                     logOutputStream?.Close();
                 }
