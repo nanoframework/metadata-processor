@@ -30,7 +30,7 @@ trigger:
       - assets/*
       - config/*
       - .github/*
-      - azure-pipelines-templates/*
+      - azdo-templates/*
       - native/*
       - MetadataProcessor.Tests/mscorlib/*
 
@@ -185,7 +185,7 @@ jobs:
       usePreview: true
 
 
-  - template: azure-pipelines-templates/check-nf-interpreter-to-test.yml
+  - template: azdo-templates/check-nf-interpreter-to-test.yml
 
   - task: UseDotNet@2
     displayName: Install .NET 10 SDK
@@ -343,7 +343,7 @@ jobs:
       artifactName: CodeCoverage
       artifactType: pipeline
 
-  - task: CopyFiles@1
+  - task: CopyFiles@2
     condition: failed()
     displayName: Collecting test results
     inputs:
@@ -381,7 +381,7 @@ jobs:
       artifactName: VsTestCrashDumps
       artifactType: pipeline
 
-  - task: CopyFiles@1
+  - task: CopyFiles@2
     condition: succeeded()
     displayName: Collecting deployable artifacts
     inputs:
@@ -431,7 +431,7 @@ jobs:
     condition: succeeded()
     displayName: Qualify task and console packages before signing
 
-  - task: CopyFiles@1
+  - task: CopyFiles@2
     condition: succeeded()
     displayName: Collecting NuGet package artifact
     inputs:
@@ -557,7 +557,7 @@ jobs:
     displayName: Update dependent class libs
     inputs:
       targetType: filePath
-      filePath: azure-pipelines/update-dependents.ps1
+      filePath: azdo-templates/update-dependents.ps1
     env:
       GITHUB_TOKEN: $(GitHubToken)
       SYSTEM_ACCESSTOKEN: $(System.AccessToken)
