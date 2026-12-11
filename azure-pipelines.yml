@@ -557,7 +557,7 @@ jobs:
     displayName: Update dependent class libs
     inputs:
       targetType: filePath
-      filePath: azdo-templates/update-dependents.ps1
+      filePath: scripts/update-dependents.ps1
     env:
       GITHUB_TOKEN: $(GitHubToken)
       SYSTEM_ACCESSTOKEN: $(System.AccessToken)
