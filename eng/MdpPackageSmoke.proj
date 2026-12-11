@@ -49,6 +49,19 @@
                 Directory.CreateDirectory(testDirectory);
                 string invalid = Path.Combine(testDirectory, "invalid.nanoresources");
                 string valid = Path.Combine(testDirectory, "valid.nanoresources");
+                string fixtureDirectory = Path.Combine(testDirectory, "fixture");
+                Directory.CreateDirectory(fixtureDirectory);
+                foreach (string file in Directory.GetFiles(FixtureDirectory, "*.dll"))
+                {
+                    File.Copy(file, Path.Combine(fixtureDirectory, Path.GetFileName(file)));
+                }
+                string fixture = Path.Combine(fixtureDirectory, Path.GetFileName(Fixture));
+                if (!File.Exists(fixture))
+                {
+                    File.Copy(Fixture, fixture);
+                }
+                string coreLibrary = Path.Combine(fixtureDirectory, "mscorlib.dll");
+                string coreLibrarySource = Path.Combine(FixtureDirectory, "mscorlib.dll");
                 File.WriteAllBytes(invalid, new byte[] { 1 });
                 using (var writer = new BinaryWriter(File.Create(valid)))
                 {
@@ -58,7 +71,7 @@
                     writer.Write(1u); writer.Write((byte)42);
                 }
 
-                foreach (string resource in new[] { Path.Combine(testDirectory, "missing.nanoresources"), invalid, valid })
+                foreach (string resource in new[] { Path.Combine(testDirectory, "missing.nanoresources"), invalid, valid, valid })
                 {
                     var engine = new TestEngine();
                     var assembly = AppDomain.CurrentDomain.GetAssemblies().First(a =>
@@ -67,10 +80,10 @@
                     var task = (Task)Activator.CreateInstance(taskType);
                     string output = Path.Combine(testDirectory, Path.GetFileNameWithoutExtension(resource) + ".pe");
                     task.BuildEngine = engine;
-                    taskType.GetProperty("Parse").SetValue(task, Fixture);
+                    taskType.GetProperty("Parse").SetValue(task, fixture);
                     taskType.GetProperty("Compile").SetValue(task, output);
                     taskType.GetProperty("LoadHints").SetValue(task,
-                        Directory.GetFiles(FixtureDirectory, "*.dll").Select(path => (ITaskItem)new TaskItem(path)).ToArray());
+                        Directory.GetFiles(fixtureDirectory, "*.dll").Select(path => (ITaskItem)new TaskItem(path)).ToArray());
                     taskType.GetProperty("ImportResources").SetValue(task, new ITaskItem[] { new TaskItem(resource) });
                     taskType.GetProperty("Verbose").SetValue(task, true);
                     TextWriter original = Console.Out;
@@ -85,6 +98,7 @@
                     {
                         Console.SetOut(original);
                     }
+                    File.Copy(coreLibrarySource, coreLibrary, true);
                     if (!restored || success != (resource == valid) || (engine.Errors == 0) != success ||
                         (!success && (engine.LastError == null || !engine.LastError.Contains(resource))))
                     {

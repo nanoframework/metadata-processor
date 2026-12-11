@@ -102,6 +102,7 @@ namespace nanoFramework.Tools.MetadataProcessor.MsBuildTask
         #region internal fields for MetadataProcessor
 
         private AssemblyDefinition _assemblyDefinition;
+        private LoadHintsAssemblyResolver _assemblyResolver;
         private nanoAssemblyBuilder _assemblyBuilder;
         private readonly IDictionary<string, string> _loadHints =
             new Dictionary<string, string>(StringComparer.Ordinal);
@@ -222,12 +223,14 @@ namespace nanoFramework.Tools.MetadataProcessor.MsBuildTask
             }
             finally
             {
-                // need to dispose the AssemblyDefinition before leaving because Mono.Cecil assembly loading and resolution
-                // operations leave the assembly file locked in the AppDomain preventing it from being open on subsequent Tasks
-                // see https://github.com/nanoframework/Home/issues/553
-                if (_assemblyDefinition != null)
+                // Release the root before its resolver-owned dependencies.
+                try
                 {
-                    _assemblyDefinition.Dispose();
+                    _assemblyDefinition?.Dispose();
+                }
+                finally
+                {
+                    _assemblyResolver?.Dispose();
                 }
             }
 
@@ -268,8 +271,9 @@ namespace nanoFramework.Tools.MetadataProcessor.MsBuildTask
             {
                 if (Verbose) Log.LogCommandLine(MessageImportance.Normal, "Parsing assembly..");
 
+                _assemblyResolver = new LoadHintsAssemblyResolver(_loadHints);
                 _assemblyDefinition = AssemblyDefinition.ReadAssembly(fileName,
-                    new ReaderParameters { AssemblyResolver = new LoadHintsAssemblyResolver(_loadHints) });
+                    new ReaderParameters { AssemblyResolver = _assemblyResolver });
 
                 Log.LogMessage(MessageImportance.Low, $"[MDP] Assembly parsed: {_assemblyDefinition.FullName}");
                 Log.LogMessage(MessageImportance.Low, $"[MDP]   Types       : {_assemblyDefinition.MainModule.Types.Count}");

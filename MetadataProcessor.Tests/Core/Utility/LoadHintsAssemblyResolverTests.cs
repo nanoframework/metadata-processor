@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace nanoFramework.Tools.MetadataProcessor.Tests.Core.Utility
@@ -46,6 +47,43 @@ namespace nanoFramework.Tools.MetadataProcessor.Tests.Core.Utility
 
                 return ret;
             });
+        }
+
+        [TestMethod]
+        public void DisposeReleasesCachedAssemblies()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            Mono.Cecil.AssemblyDefinition resolved = null;
+            try
+            {
+                string source = GetType().Assembly.Location;
+                string dependency = Path.Combine(directory, "dependency.dll");
+                File.Copy(source, dependency);
+                string name = GetType().Assembly.GetName().Name;
+                var reference = new Mono.Cecil.AssemblyNameReference(name, new Version(1, 0));
+                var hints = new Dictionary<string, string> { [name] = dependency };
+
+                for (int i = 0; i < 2; i++)
+                {
+                    using (var resolver = new LoadHintsAssemblyResolver(hints))
+                    {
+                        resolved = resolver.Resolve(reference);
+                        Assert.AreSame(resolved, resolver.Resolve(reference, new Mono.Cecil.ReaderParameters()));
+                        Assert.ThrowsExactly<IOException>(() => File.Copy(source, dependency, true));
+                        resolver.Dispose();
+                        resolver.Dispose();
+                        File.Copy(source, dependency, true);
+                    }
+
+                    File.Copy(source, dependency, true);
+                }
+            }
+            finally
+            {
+                resolved?.Dispose();
+                Directory.Delete(directory, true);
+            }
         }
 
         private void DoResolveSomethingKnownTest(Func<LoadHintsAssemblyResolver, Mono.Cecil.AssemblyNameReference, Mono.Cecil.AssemblyDefinition> resolveFuncToTest)
