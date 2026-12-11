@@ -14,6 +14,7 @@ namespace nanoFramework.Tools.MetadataProcessor
     /// Need to use .NET nanoFramework assemblies for resolution.
     /// When calling MDP it's required to provide load hints with pairs of assembly name and assebly path.
     /// </summary>
+    /// <remarks>Disposing the resolver also disposes the assemblies it has resolved and cached.</remarks>
     public sealed class LoadHintsAssemblyResolver : BaseAssemblyResolver
     {
         /// <summary>
@@ -96,6 +97,25 @@ namespace nanoFramework.Tools.MetadataProcessor
             {
                 throw;
             }
+        }
+
+        /// <inheritdoc/>
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                lock (_resolved)
+                {
+                    foreach (AssemblyDefinition assembly in _resolved.Values)
+                    {
+                        assembly.Dispose();
+                    }
+
+                    _resolved.Clear();
+                }
+            }
+
+            base.Dispose(disposing);
         }
     }
 }
