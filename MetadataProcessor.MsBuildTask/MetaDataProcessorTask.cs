@@ -481,9 +481,6 @@ namespace nanoFramework.Tools.MetadataProcessor.MsBuildTask
                     }
                 }
 
-                // set environment variable with the native contract hash
-                Environment.SetEnvironmentVariable("NF_NATIVE_CONTRACT_HASH", _assemblyBuilder.GetNativeContractHash(), EnvironmentVariableTarget.Process);
-
                 // store the native contract hash
                 _nativeContractHash = _assemblyBuilder.GetNativeContractHash();
 
