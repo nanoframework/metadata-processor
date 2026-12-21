@@ -46,6 +46,97 @@ namespace nanoFramework.Tools.MetadataProcessor.Tests.Core.Tables
             Assert.ThrowsExactly<InvalidOperationException>(() => Build(Arguments, 256, true));
         }
 
+        [TestMethod]
+        public void EvalStackDepth_IgnoresExclusivePaths()
+        {
+            BuildBody((method, il) =>
+            {
+                Instruction[] cases = new Instruction[300];
+
+                for (int i = 0; i < cases.Length; i++)
+                {
+                    cases[i] = il.Create(OpCodes.Ldc_I4_0);
+                }
+
+                il.Emit(OpCodes.Ldc_I4_0);
+                il.Emit(OpCodes.Switch, cases);
+                il.Emit(OpCodes.Ret);
+
+                foreach (Instruction item in cases)
+                {
+                    il.Append(item);
+                    il.Emit(OpCodes.Ret);
+                }
+            });
+        }
+
+        [TestMethod]
+        public void EvalStackDepth_IsCarriedOverForwardBranch()
+        {
+            var exception = Assert.ThrowsExactly<InvalidOperationException>(() => BuildBody((method, il) =>
+            {
+                Instruction target = il.Create(OpCodes.Nop);
+
+                il.Emit(OpCodes.Ldc_I4_0);
+                il.Emit(OpCodes.Ldc_I4_0);
+                il.Emit(OpCodes.Br_S, target);
+                il.Append(target);
+
+                for (int i = 0; i < 254; i++)
+                {
+                    il.Emit(OpCodes.Ldc_I4_0);
+                }
+
+                il.Emit(OpCodes.Ret);
+            }));
+
+            StringAssert.Contains(exception.Message, $"{EvalStack} (256)");
+        }
+
+        [TestMethod]
+        public void EvalStackDepth_CountsExceptionInCatchHandler()
+        {
+            var exception = Assert.ThrowsExactly<InvalidOperationException>(() => BuildBody((method, il) =>
+            {
+                Instruction tryStart = il.Create(OpCodes.Nop);
+                Instruction handlerStart = il.Create(OpCodes.Ldc_I4_0);
+                Instruction end = il.Create(OpCodes.Ret);
+
+                il.Append(tryStart);
+                il.Emit(OpCodes.Leave, end);
+                il.Append(handlerStart);
+
+                for (int i = 1; i < 255; i++)
+                {
+                    il.Emit(OpCodes.Ldc_I4_0);
+                }
+
+                il.Emit(OpCodes.Leave, end);
+                il.Append(end);
+
+                method.Body.ExceptionHandlers.Add(new ExceptionHandler(ExceptionHandlerType.Catch)
+                {
+                    CatchType = method.Module.TypeSystem.Object,
+                    TryStart = tryStart,
+                    TryEnd = handlerStart,
+                    HandlerStart = handlerStart,
+                    HandlerEnd = end
+                });
+            }));
+
+            StringAssert.Contains(exception.Message, $"{EvalStack} (256)");
+        }
+
+        private static void BuildBody(Action<MethodDefinition, ILProcessor> emit)
+        {
+            var fixture = new Fixture();
+            MethodDefinition method = fixture.AddStaticMethod(fixture.AddClass("C"), "Big");
+
+            emit(method, method.Body.GetILProcessor());
+
+            fixture.Build();
+        }
+
         private static void Build(string countName, int count, bool isInstance)
         {
             var fixture = new Fixture();
