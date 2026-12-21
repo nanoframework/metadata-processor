@@ -1,0 +1,96 @@
+﻿// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using System;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Mono.Cecil;
+using Mono.Cecil.Cil;
+using Fixture = nanoFramework.Tools.MetadataProcessor.Tests.Core.Tables.nanoExternalGenericReferenceTests.Fixture;
+
+namespace nanoFramework.Tools.MetadataProcessor.Tests.Core.Tables
+{
+    [TestClass]
+    public class nanoMethodCountLimitTests
+    {
+        private const string Arguments = "arguments count";
+        private const string Locals = "local variables count";
+        private const string EvalStack = "evaluation stack depth";
+
+        [DataTestMethod]
+        [DataRow(Arguments)]
+        [DataRow(Locals)]
+        [DataRow(EvalStack)]
+        public void Method_WithMaximumCount_IsWritten(string countName)
+        {
+            Build(countName, 255, false);
+        }
+
+        [DataTestMethod]
+        [DataRow(Arguments)]
+        [DataRow(Locals)]
+        [DataRow(EvalStack)]
+        public void Method_OverMaximumCount_FailsTheBuild(string countName)
+        {
+            var exception = Assert.ThrowsExactly<InvalidOperationException>(() => Build(countName, 256, false));
+
+            Assert.AreEqual(
+                $"Fatal error processing 'Fixture.C::Big', {countName} (256) exceeds maximum supported (255).",
+                exception.Message);
+        }
+
+        [TestMethod]
+        public void InstanceMethod_ArgumentsCount_IncludesThis()
+        {
+            Build(Arguments, 255, true);
+
+            Assert.ThrowsExactly<InvalidOperationException>(() => Build(Arguments, 256, true));
+        }
+
+        private static void Build(string countName, int count, bool isInstance)
+        {
+            var fixture = new Fixture();
+            MethodDefinition method = fixture.AddStaticMethod(fixture.AddClass("C"), "Big");
+            method.IsStatic = !isInstance;
+
+            ILProcessor il = method.Body.GetILProcessor();
+
+            switch (countName)
+            {
+                case Arguments:
+                    for (int i = isInstance ? 1 : 0; i < count; i++)
+                    {
+                        method.Parameters.Add(new ParameterDefinition(fixture.Module.TypeSystem.Int32));
+                    }
+
+                    break;
+
+                case Locals:
+                    method.Body.InitLocals = true;
+
+                    for (int i = 0; i < count; i++)
+                    {
+                        method.Body.Variables.Add(new VariableDefinition(fixture.Module.TypeSystem.Int32));
+                    }
+
+                    break;
+
+                default:
+                    for (int i = 0; i < count; i++)
+                    {
+                        il.Emit(OpCodes.Ldc_I4_0);
+                    }
+
+                    for (int i = 0; i < count; i++)
+                    {
+                        il.Emit(OpCodes.Pop);
+                    }
+
+                    break;
+            }
+
+            il.Emit(OpCodes.Ret);
+
+            fixture.Build();
+        }
+    }
+}

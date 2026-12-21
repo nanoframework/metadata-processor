@@ -113,7 +113,7 @@ namespace nanoFramework.Tools.MetadataProcessor
             // Flags
             writer.WriteUInt32(GetFlags(item, _context));
 
-            var parametersCount = (byte)item.Parameters.Count;
+            var parametersCount = item.Parameters.Count;
             if (!item.IsStatic)
             {
                 ++parametersCount; // add implicit 'this' pointer into non-static methods
@@ -136,13 +136,13 @@ namespace nanoFramework.Tools.MetadataProcessor
             }
 
             // ArgumentsCount
-            writer.WriteByte(parametersCount);
+            writer.WriteByte(ToByteCount(item, "arguments count", parametersCount));
 
             // LocalsCount
-            writer.WriteByte((byte)(item.HasBody ? item.Body.Variables.Count : 0));
+            writer.WriteByte(ToByteCount(item, "local variables count", item.HasBody ? item.Body.Variables.Count : 0));
 
             // LengthEvalStack
-            writer.WriteByte(CodeWriter.CalculateStackSize(item.Body));
+            writer.WriteByte(ToByteCount(item, "evaluation stack depth", CodeWriter.CalculateStackSize(item.Body)));
 
             var methodSignature = _context.SignaturesTable.GetOrCreateSignatureId(item);
 
@@ -190,6 +190,19 @@ namespace nanoFramework.Tools.MetadataProcessor
             var writerEndPosition = writer.BaseStream.Position;
 
             Debug.Assert((writerEndPosition - writerStartPosition) == sizeOf_CLR_RECORD_METHODDEF);
+        }
+
+        private static byte ToByteCount(
+            MethodDefinition method,
+            string countName,
+            int count)
+        {
+            if (count > byte.MaxValue)
+            {
+                throw new InvalidOperationException($"Fatal error processing '{method.DeclaringType.FullName}::{method.Name}', {countName} ({count}) exceeds maximum supported (255).");
+            }
+
+            return (byte)count;
         }
 
         /// <summary>

@@ -136,7 +136,7 @@ namespace nanoFramework.Tools.MetadataProcessor
         /// </summary>
         /// <param name="methodBody">Method body in Mono.Cecil format.</param>
         /// <returns>Maximal evaluated stack size for passed method body.</returns>
-	    public static byte CalculateStackSize(
+	    public static int CalculateStackSize(
             MethodBody methodBody)
         {
             if (methodBody == null)
@@ -206,7 +206,7 @@ namespace nanoFramework.Tools.MetadataProcessor
                 maxSize = Math.Max(maxSize, size);
             }
 
-            return (byte)maxSize;
+            return maxSize;
         }
 
         private static int CorrectStackDepthByPushes(
