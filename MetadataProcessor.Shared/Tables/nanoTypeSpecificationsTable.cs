@@ -160,6 +160,7 @@ namespace nanoFramework.Tools.MetadataProcessor
             AddTypeLevelGenericParameters();
             FillTypeSpecsFromTypes();
             FillTypeSpecsFromMemberReferences();
+            FillTypeSpecsFromCatchTypes();
             FillTypeSpecsFromFieldTypes();
         }
 
@@ -621,6 +622,22 @@ namespace nanoFramework.Tools.MetadataProcessor
             }
         }
 
+        // Runs after the fills above, so the rows that they add keep their position.
+        private void FillTypeSpecsFromCatchTypes()
+        {
+            IEnumerable<TypeReference> catchTypes = _context.TypeDefinitionTable.Items
+                .SelectMany(td => td.Methods)
+                .Where(m => m.HasBody)
+                .SelectMany(m => m.Body.ExceptionHandlers)
+                .Select(handler => handler.CatchType);
+
+            foreach (TypeReference catchType in catchTypes.Where(t => t is TypeSpecification || t is GenericParameter))
+            {
+                AddIfNew(catchType, _context.SignaturesTable.GetOrCreateSignatureId(catchType));
+                ExpandNestedTypeSpecs(catchType);
+            }
+        }
+
         /// <summary>
         /// Recursively finds any TypeSpecification bits of 't' and adds them
         /// (element types, generic arguments, declaring types, by/ref, pointers, etc.)
@@ -729,9 +746,14 @@ namespace nanoFramework.Tools.MetadataProcessor
 
             foreach (MethodDefinition md in _context.MethodDefinitionTable.Items.Where(m => m.HasBody))
             {
-                foreach (Instruction instr in md.Body.Instructions)
+                // a catch type is a type operand of the exception handler
+                IEnumerable<object> operands = md.Body.Instructions
+                    .Select(instr => instr.Operand)
+                    .Concat(md.Body.ExceptionHandlers.Select(handler => handler.CatchType));
+
+                foreach (object item in operands)
                 {
-                    if (instr.Operand is GenericInstanceType operand
+                    if (item is GenericInstanceType operand
                         && TryGetTypeReferenceId(operand, out ushort operandIndex))
                     {
                         usedAsOperand.Add(operandIndex);
