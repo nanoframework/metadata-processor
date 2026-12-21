@@ -119,3 +119,4 @@ steps:
       targetType: 'inline'
       script: |
         Write-Host "##vso[task.setvariable variable=HAS_LOCAL_NANOCLR;isOutput=true]true"
+        Write-Host "##vso[task.setvariable variable=NF_MDP_NANOCLR_INSTANCE_PATH]$(Agent.TempDirectory)\nanoclr\nanoFramework.nanoCLR.dll"
