@@ -82,6 +82,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)Utility\FixTypeNames.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Utility\LoadHintsAssemblyResolver.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Utility\nanoBitmapProcessor.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Utility\nanoBuildOutputs.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Utility\nanoCLR_DataType.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Utility\nanoDependencyGeneratorWriter.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Utility\nanoFontProcessor.cs" />

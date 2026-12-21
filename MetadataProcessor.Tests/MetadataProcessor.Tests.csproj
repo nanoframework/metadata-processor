@@ -64,6 +64,7 @@
     <Compile Include="Core\Mono.Cecil\CodeWriterTests.cs" />
     <Compile Include="Core\Tables\nanoAssemblyReferenceTableTests.cs" />
     <Compile Include="Core\Tables\nanoAttributesTableTests.cs" />
+    <Compile Include="Core\Tables\nanoCatchTypeTests.cs" />
     <Compile Include="Core\Tables\nanoMethodDefinitionTableTests.cs" />
     <Compile Include="Core\Tables\nanoReferenceTableBaseTests.cs" />
     <Compile Include="Core\Tables\nanoExternalGenericReferenceTests.cs" />
@@ -81,6 +82,7 @@
     <Compile Include="Core\Utility\nanoDependencyGeneratorWriterTests.cs" />
     <Compile Include="Core\Utility\nanoStringsConstantsTests.cs" />
     <Compile Include="Core\Utility\NativeContractTests.cs" />
+    <Compile Include="MsbuildTask\BuildFailureTests.cs" />
     <Compile Include="MsbuildTask\MsbuildTaskTests.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="TestObjectHelper.cs" />
@@ -107,12 +109,27 @@
       <Project>{e32f7d15-2499-440c-8026-4d5ee1c5ec3a}</Project>
       <Name>MetadataProcessor.Core</Name>
     </ProjectReference>
+    <ProjectReference Include="..\MetadataProcessor.Console\MetadataProcessor.Console.csproj">
+      <Project>{a9e02e14-7321-4b12-8ab5-9a0408ed8fd0}</Project>
+      <Name>MetadataProcessor.Console</Name>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+    </ProjectReference>
+    <ProjectReference Include="..\MetadataProcessor.MsBuildTask\MetadataProcessor.MsBuildTask.csproj">
+      <Name>MetadataProcessor.MsBuildTask</Name>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+    </ProjectReference>
     <ProjectReference Include="TestNFApp\TestNFApp.nfproj">
       <Project>{9e5e0766-701d-4266-9eba-7b3e4338ed21}</Project>
       <Name>TestNFApp</Name>
     </ProjectReference>
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.Build.Framework">
+      <Version>16.11.0</Version>
+    </PackageReference>
+    <PackageReference Include="Microsoft.Build.Utilities.Core">
+      <Version>16.11.0</Version>
+    </PackageReference>
     <PackageReference Include="CliWrap">
       <Version>3.8.2</Version>
     </PackageReference>

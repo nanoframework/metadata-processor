@@ -1326,6 +1326,11 @@ namespace nanoFramework.Tools.MetadataProcessor
                                 if (e.CatchType != null)
                                 {
                                     set.Add(((IMetadataTokenProvider)e.CatchType).MetadataToken);
+
+                                    if (e.CatchType is TypeSpecification catchSpec)
+                                    {
+                                        PinTypeSpecificationParts(catchSpec, set);
+                                    }
                                 }
                             }
                         }

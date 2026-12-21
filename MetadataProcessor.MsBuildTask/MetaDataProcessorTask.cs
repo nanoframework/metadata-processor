@@ -234,6 +234,15 @@ namespace nanoFramework.Tools.MetadataProcessor.MsBuildTask
                 }
             }
 
+            // a failed build can't leave output behind that looks valid, not even the one of a previous build
+            if (Log.HasLoggedErrors && !string.IsNullOrEmpty(Compile))
+            {
+                nanoBuildOutputs.Delete(Compile);
+
+                _filesWritten.Clear();
+                _nativeContractHash = "";
+            }
+
             // if we've logged any errors that's because there were errors (WOW!)
             return !Log.HasLoggedErrors;
         }
@@ -486,13 +495,9 @@ namespace nanoFramework.Tools.MetadataProcessor.MsBuildTask
 
                 Log.LogMessage(MessageImportance.Low, $"[MDP] Native contract hash: {_nativeContractHash}");
             }
-            catch (ArgumentException ex)
+            catch (Exception ex)
             {
-                Log.LogError($"Exception minimizing assembly: {ex}");
-            }
-            catch (Exception)
-            {
-                Log.LogError($"Exception minimizing assembly");
+                Log.LogError($"Exception minimizing assembly: {ex.Message}");
                 throw;
             }
             finally
