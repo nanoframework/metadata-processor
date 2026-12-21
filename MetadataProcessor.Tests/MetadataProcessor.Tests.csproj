@@ -110,6 +110,7 @@
     <ProjectReference Include="TestNFApp\TestNFApp.nfproj">
       <Project>{9e5e0766-701d-4266-9eba-7b3e4338ed21}</Project>
       <Name>TestNFApp</Name>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
     </ProjectReference>
   </ItemGroup>
   <ItemGroup>
@@ -134,10 +135,9 @@
   <PropertyGroup>
     <!-- Suppress known compiler warnings only when building the pinned CoreLibrary test fixture. -->
     <PreBuildEvent>
-      nuget restore "$(ProjectDir)mscorlib\nanoFramework.CoreLibrary.sln"
       setlocal
       set "NoWarn=$(NoWarn),0162,0169,0649,0660,0661,8603,8632"
-      "$(MSBuildBinPath)\msbuild" "$(ProjectDir)mscorlib\nanoFramework.CoreLibrary\CoreLibrary.nfproj" -t:Build -nr:False -p:Configuration=$(Configuration) -p:NF_MDP_MSBUILDTASK_PATH="$(ProjectDir)..\MetadataProcessor.MsBuildTask\bin\$(Configuration)\net472" /m
+      "$(MSBuildBinPath)\msbuild" "$(ProjectDir)mscorlib\nanoFramework.CoreLibrary\CoreLibrary.csproj" -restore -t:Build -nr:False -p:Configuration=$(Configuration) -p:NF_MDP_MSBUILDTASK_PATH="$(ProjectDir)..\MetadataProcessor.MsBuildTask\bin\$(Configuration)\net472" /m
       if errorlevel 1 exit /b 1
       endlocal
       "$(MSBuildBinPath)\msbuild" "$(ProjectDir)TestNFClassLibrary\TestNFClassLibrary\TestNFClassLibrary.nfproj" -t:Build -nr:False -p:Configuration=$(Configuration) -p:NF_MDP_MSBUILDTASK_PATH="$(ProjectDir)..\MetadataProcessor.MsBuildTask\bin\$(Configuration)\net472" -p:MDP_UNIT_TESTS_BUILD=1 /m

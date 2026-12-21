@@ -7,7 +7,7 @@ Project("{11A8DD76-328B-46DF-9F39-F559912D0360}") = "TestNFApp", "..\TestNFApp\T
 EndProject
 Project("{11A8DD76-328B-46DF-9F39-F559912D0360}") = "TestNFClassLibrary", "..\TestNFClassLibrary\TestNFClassLibrary\TestNFClassLibrary.nfproj", "{4DFB8601-824B-4E4C-8D95-E292CB53760E}"
 EndProject
-Project("{11A8DD76-328B-46DF-9F39-F559912D0360}") = "CoreLibrary", "..\mscorlib\nanoFramework.CoreLibrary\CoreLibrary.nfproj", "{BE7B95D5-087C-45F8-8197-4B438BEDFE11}"
+Project("{11A8DD76-328B-46DF-9F39-F559912D0360}") = "CoreLibrary", "..\mscorlib\nanoFramework.CoreLibrary\CoreLibrary.csproj", "{BE7B95D5-087C-45F8-8197-4B438BEDFE11}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

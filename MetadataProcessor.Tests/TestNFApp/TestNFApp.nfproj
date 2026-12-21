@@ -54,7 +54,7 @@
     <Compile Include="TestingDelegates.cs" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\mscorlib\nanoFramework.CoreLibrary\CoreLibrary.nfproj" />
+    <ProjectReference Include="..\mscorlib\nanoFramework.CoreLibrary\CoreLibrary.csproj" />
     <ProjectReference Include="..\TestNFClassLibrary\TestNFClassLibrary\TestNFClassLibrary.nfproj" />
   </ItemGroup>
   <Import Project="$(NanoFrameworkProjectSystemPath)NFProjectSystem.CSharp.targets" Condition="Exists('$(NanoFrameworkProjectSystemPath)NFProjectSystem.CSharp.targets')" />
