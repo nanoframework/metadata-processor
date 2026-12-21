@@ -34,7 +34,7 @@ namespace TestNFApp
         }
 
         // external generic only as the argument of the generic return type
-        public static IEnumerable<IComparer<uint>> ReturnsNestedArgument()
+        public static IEnumerable<IReadOnlyList<uint>> ReturnsNestedArgument()
         {
             return null;
         }

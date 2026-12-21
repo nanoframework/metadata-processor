@@ -30,7 +30,7 @@ Project("{11A8DD76-328B-46DF-9F39-F559912D0360}") = "TestNFApp", "MetadataProces
 EndProject
 Project("{11A8DD76-328B-46DF-9F39-F559912D0360}") = "TestNFClassLibrary", "MetadataProcessor.Tests\TestNFClassLibrary\TestNFClassLibrary\TestNFClassLibrary.nfproj", "{4DFB8601-824B-4E4C-8D95-E292CB53760E}"
 EndProject
-Project("{11A8DD76-328B-46DF-9F39-F559912D0360}") = "CoreLibrary", "MetadataProcessor.Tests\mscorlib\nanoFramework.CoreLibrary\CoreLibrary.nfproj", "{BE7B95D5-087C-45F8-8197-4B438BEDFE11}"
+Project("{11A8DD76-328B-46DF-9F39-F559912D0360}") = "CoreLibrary", "MetadataProcessor.Tests\mscorlib\nanoFramework.CoreLibrary\CoreLibrary.csproj", "{BE7B95D5-087C-45F8-8197-4B438BEDFE11}"
 EndProject
 Project("{11A8DD76-328B-46DF-9F39-F559912D0360}") = "StubsGenerationTestNFApp", "MetadataProcessor.Tests\StubsGenerationTestNFApp\StubsGenerationTestNFApp.nfproj", "{06589FF8-1FB2-4513-B2C8-FDA351D57BF9}"
 EndProject
