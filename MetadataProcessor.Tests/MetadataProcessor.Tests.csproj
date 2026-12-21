@@ -65,6 +65,7 @@
     <Compile Include="Core\Tables\nanoAssemblyReferenceTableTests.cs" />
     <Compile Include="Core\Tables\nanoAttributesTableTests.cs" />
     <Compile Include="Core\Tables\nanoCatchTypeTests.cs" />
+    <Compile Include="Core\Tables\nanoMethodCountLimitTests.cs" />
     <Compile Include="Core\Tables\nanoMethodDefinitionTableTests.cs" />
     <Compile Include="Core\Tables\nanoReferenceTableBaseTests.cs" />
     <Compile Include="Core\Tables\nanoExternalGenericReferenceTests.cs" />

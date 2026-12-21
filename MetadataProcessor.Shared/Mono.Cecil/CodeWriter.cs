@@ -136,7 +136,7 @@ namespace nanoFramework.Tools.MetadataProcessor
         /// </summary>
         /// <param name="methodBody">Method body in Mono.Cecil format.</param>
         /// <returns>Maximal evaluated stack size for passed method body.</returns>
-	    public static byte CalculateStackSize(
+	    public static int CalculateStackSize(
             MethodBody methodBody)
         {
             if (methodBody == null)
@@ -144,29 +144,39 @@ namespace nanoFramework.Tools.MetadataProcessor
                 return 0;
             }
 
-            IDictionary<int, int> offsets = new Dictionary<int, int>();
-
-            var size = 0;
+            var depths = new Dictionary<Instruction, int>();
+            var pending = new Stack<Instruction>();
             var maxSize = 0;
-            foreach (var instruction in methodBody.Instructions)
+
+            void Visit(Instruction next, int depth)
             {
-                int correctedStackSize;
-                if (offsets.TryGetValue(instruction.Offset, out correctedStackSize))
+                if (next != null && !depths.ContainsKey(next))
                 {
-                    size = correctedStackSize;
+                    depths.Add(next, depth);
+                    pending.Push(next);
+                    maxSize = Math.Max(maxSize, depth);
                 }
+            }
+
+            Visit(methodBody.Instructions.FirstOrDefault(), 0);
+
+            foreach (var handler in methodBody.ExceptionHandlers)
+            {
+                // catch and filter blocks start with the exception on the stack
+                var hasException = handler.HandlerType == ExceptionHandlerType.Catch ||
+                    handler.HandlerType == ExceptionHandlerType.Filter;
+
+                Visit(handler.FilterStart, 1);
+                Visit(handler.HandlerStart, hasException ? 1 : 0);
+            }
+
+            while (pending.Count > 0)
+            {
+                var instruction = pending.Pop();
+                var size = depths[instruction];
 
                 switch (instruction.OpCode.Code)
                 {
-                    case Code.Throw:
-                    case Code.Endfinally:
-                    case Code.Endfilter:
-                    case Code.Leave_S:
-                    case Code.Br_S:
-                    case Code.Leave:
-                        size = 0;
-                        continue;
-
                     case Code.Newobj:
                     {
                         var method = (MethodReference)instruction.Operand;
@@ -194,19 +204,38 @@ namespace nanoFramework.Tools.MetadataProcessor
                 size = CorrectStackDepthByPushes(instruction, size);
                 size = CorrectStackDepthByPops(instruction, size);
 
-                if (instruction.OpCode.OperandType == OperandType.ShortInlineBrTarget ||
-                    instruction.OpCode.OperandType == OperandType.InlineBrTarget)
-                {
-                    int stackSize;
-                    var target = (Instruction)instruction.Operand;
-                    offsets.TryGetValue(target.Offset, out stackSize);
-                    offsets[target.Offset] = Math.Max(stackSize, size);
-                }
-
                 maxSize = Math.Max(maxSize, size);
+
+                switch (instruction.OpCode.FlowControl)
+                {
+                    case FlowControl.Return:
+                    case FlowControl.Throw:
+                        break;
+
+                    case FlowControl.Branch:
+                        var isLeave = instruction.OpCode.Code == Code.Leave || instruction.OpCode.Code == Code.Leave_S;
+                        Visit((Instruction)instruction.Operand, isLeave ? 0 : size);
+                        break;
+
+                    default:
+                        if (instruction.Operand is Instruction target)
+                        {
+                            Visit(target, size);
+                        }
+                        else if (instruction.Operand is Instruction[] targets)
+                        {
+                            foreach (var item in targets)
+                            {
+                                Visit(item, size);
+                            }
+                        }
+
+                        Visit(instruction.Next, size);
+                        break;
+                }
             }
 
-            return (byte)maxSize;
+            return maxSize;
         }
 
         private static int CorrectStackDepthByPushes(
