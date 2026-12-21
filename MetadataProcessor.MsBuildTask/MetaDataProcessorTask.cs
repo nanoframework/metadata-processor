@@ -237,10 +237,17 @@ namespace nanoFramework.Tools.MetadataProcessor.MsBuildTask
             // a failed build can't leave output behind that looks valid, not even the one of a previous build
             if (Log.HasLoggedErrors && !string.IsNullOrEmpty(Compile))
             {
-                nanoBuildOutputs.Delete(Compile);
-
                 _filesWritten.Clear();
                 _nativeContractHash = "";
+
+                try
+                {
+                    nanoBuildOutputs.Delete(Compile);
+                }
+                catch (AggregateException ex)
+                {
+                    Log.LogError(ex.ToString());
+                }
             }
 
             // if we've logged any errors that's because there were errors (WOW!)

@@ -92,6 +92,20 @@ namespace nanoFramework.Tools.MetadataProcessor.Tests.MsbuildTask
         }
 
         [TestMethod]
+        public void Task_OutputThatCannotBeDeleted_StillDeletesTheOthers()
+        {
+            File.WriteAllText(Output, "stale");
+            File.WriteAllText(Pdbx, "stale");
+
+            using (File.Open(Output, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                Assert.IsFalse(RunTask(Path.Combine(_directory, "missing.dll"), out BuildEngine _));
+            }
+
+            Assert.IsFalse(File.Exists(Pdbx), "PDBX left behind");
+        }
+
+        [TestMethod]
         public void Task_Success_KeepsTheOutput()
         {
             Assert.IsTrue(RunTask(Input, out BuildEngine _));
@@ -116,6 +130,16 @@ namespace nanoFramework.Tools.MetadataProcessor.Tests.MsbuildTask
 
             Assert.AreNotEqual(0, RunConsole(Path.Combine(_directory, "missing.dll")));
             Assert.IsFalse(File.Exists(Output), "PE left behind");
+        }
+
+        [TestMethod]
+        public void Console_Failure_DoesNotTakeAnOperandForAnOption()
+        {
+            string bystander = Path.Combine(_directory, "bystander.pe");
+            File.WriteAllText(bystander, "keep");
+
+            Assert.AreNotEqual(0, RunConsole(Path.Combine(_directory, "missing.dll"), "-loadHints", "-compile", bystander));
+            Assert.IsTrue(File.Exists(bystander), "operand deleted");
         }
 
         [TestMethod]
@@ -150,10 +174,12 @@ namespace nanoFramework.Tools.MetadataProcessor.Tests.MsbuildTask
             return task.Execute();
         }
 
-        private int RunConsole(string input)
+        private int RunConsole(string input, params string[] before)
         {
+            var arguments = new List<string>(before) { "-parse", input, "-compile", Output, "true" };
+
             return Cli.Wrap(BuiltFile("MetadataProcessor.Console", string.Empty, "nanoFramework.Tools.MetadataProcessor.exe"))
-                .WithArguments(new[] { "-parse", input, "-compile", Output, "true" })
+                .WithArguments(arguments)
                 .WithValidation(CommandResultValidation.None)
                 .ExecuteAsync()
                 .GetAwaiter()
