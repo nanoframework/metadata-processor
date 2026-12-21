@@ -412,6 +412,12 @@ namespace nanoFramework.Tools.MetadataProcessor
             switch (token.TokenType)
             {
                 case TokenType.TypeRef:
+                    // object, string and the primitive types read from a signature have no row
+                    if (token.RID == 0)
+                    {
+                        break;
+                    }
+
                     TypeReference tr = _tablesContext.TypeReferencesTable.Items.FirstOrDefault(i => i.MetadataToken == token);
 
                     if (tr.IsNested)
@@ -468,6 +474,7 @@ namespace nanoFramework.Tools.MetadataProcessor
 
                                 // add the metadata token for the element type
                                 set.Add(mr.DeclaringType.GetElementType().MetadataToken);
+                                PinTypeSpecificationParts(mr.DeclaringType, set);
                             }
                             else
                             {
@@ -621,6 +628,7 @@ namespace nanoFramework.Tools.MetadataProcessor
 
                                     // add the metadata token for the element type
                                     set.Add(fr.DeclaringType.GetElementType().MetadataToken);
+                                    PinTypeSpecificationParts(fr.DeclaringType, set);
                                 }
                                 else
                                 {
@@ -708,13 +716,7 @@ namespace nanoFramework.Tools.MetadataProcessor
 
                     if (td.BaseType != null)
                     {
-                        set.Add(td.BaseType.MetadataToken);
-
-                        // the signature of a generic base is written from these
-                        if (td.BaseType is TypeSpecification)
-                        {
-                            PinTypeSpecificationParts(td.BaseType, set);
-                        }
+                        PinSupertype(td.BaseType, set);
                     }
 
                     if (td.DeclaringType != null)
@@ -1350,7 +1352,7 @@ namespace nanoFramework.Tools.MetadataProcessor
                         InterfaceImplementation interfaceImplementation = t.Interfaces.FirstOrDefault(i => i.MetadataToken == token);
                         if (interfaceImplementation != null)
                         {
-                            set.Add(interfaceImplementation.InterfaceType.MetadataToken);
+                            PinSupertype(interfaceImplementation.InterfaceType, set);
                             set.Add(t.MetadataToken);
 
                             break;
@@ -1380,6 +1382,7 @@ namespace nanoFramework.Tools.MetadataProcessor
                             // add "fabricated" token for TypeSpec using the referenceId as RID
                             set.Add(new MetadataToken(TokenType.TypeSpec, typeSpecRefId));
                             set.Add(ts.GetElementType().MetadataToken);
+                            PinTypeSpecificationParts(ts, set);
                         }
                         else
                         {
@@ -1450,16 +1453,7 @@ namespace nanoFramework.Tools.MetadataProcessor
                         // pin generic parameters, if any
                         foreach (TypeReference genericArgType in ((GenericInstanceMethod)ms)?.GenericArguments)
                         {
-                            if (genericArgType is GenericInstanceType genericInstanceType)
-                            {
-                                set.Add(genericInstanceType.MetadataToken);
-                                set.Add(genericInstanceType.ElementType.MetadataToken);
-                            }
-                            else if (genericArgType.MetadataType == MetadataType.Class
-                               || (genericArgType.IsValueType && !genericArgType.IsPrimitive))
-                            {
-                                set.Add(genericArgType.MetadataToken);
-                            }
+                            PinTypeSpecificationParts(genericArgType, set);
                         }
                     }
                     break;
@@ -1515,7 +1509,7 @@ namespace nanoFramework.Tools.MetadataProcessor
                 case TokenType.TypeRef:
                     TypeReference tr = _tablesContext.TypeReferencesTable.Items.FirstOrDefault(i => i.MetadataToken == token);
 
-                    if (tr.Scope != null)
+                    if (tr?.Scope != null)
                     {
                         output.Append(TokenToString(tr.Scope.MetadataToken));
                         if (tr.Scope.MetadataToken.TokenType is TokenType.TypeRef)
@@ -1524,13 +1518,13 @@ namespace nanoFramework.Tools.MetadataProcessor
                         }
                     }
 
-                    output.Append(tr.FullName);
+                    output.Append(tr?.FullName);
                     break;
 
                 case TokenType.TypeDef:
                     TypeReference td = _tablesContext.TypeDefinitionTable.Items.FirstOrDefault(i => i.MetadataToken == token);
 
-                    if (td.DeclaringType != null)
+                    if (td?.DeclaringType != null)
                     {
                         output.Append(TokenToString(td.DeclaringType.MetadataToken));
                         output.Append("+");
@@ -1539,7 +1533,7 @@ namespace nanoFramework.Tools.MetadataProcessor
                     }
                     else
                     {
-                        output.Append(td.FullName);
+                        output.Append(td?.FullName);
                     }
 
                     break;
@@ -1547,13 +1541,13 @@ namespace nanoFramework.Tools.MetadataProcessor
                 case TokenType.Field:
                     FieldDefinition fd = _tablesContext.FieldsTable.Items.FirstOrDefault(i => i.MetadataToken == token);
 
-                    if (fd.DeclaringType != null)
+                    if (fd?.DeclaringType != null)
                     {
                         output.Append(TokenToString(fd.DeclaringType.MetadataToken));
                         output.Append("::");
                     }
 
-                    output.Append(fd.Name);
+                    output.Append(fd?.Name);
                     break;
 
                 case TokenType.GenericParam:
@@ -1579,13 +1573,13 @@ namespace nanoFramework.Tools.MetadataProcessor
                 case TokenType.Method:
                     MethodDefinition md = _tablesContext.MethodDefinitionTable.Items.FirstOrDefault(i => i.MetadataToken == token);
 
-                    if (md.DeclaringType != null)
+                    if (md?.DeclaringType != null)
                     {
                         output.Append(TokenToString(md.DeclaringType.MetadataToken));
                         output.Append("::");
                     }
 
-                    output.Append(md.Name);
+                    output.Append(md?.Name);
 
                     break;
 
@@ -1669,7 +1663,10 @@ namespace nanoFramework.Tools.MetadataProcessor
                 case TokenType.AssemblyRef:
                     AssemblyNameReference ar = _tablesContext.AssemblyReferenceTable.Items.FirstOrDefault(i => i.MetadataToken == token);
 
-                    output.Append($"[{ar.Name}]");
+                    if (ar != null)
+                    {
+                        output.Append($"[{ar.Name}]");
+                    }
                     break;
 
                 case TokenType.String:
@@ -1764,6 +1761,20 @@ namespace nanoFramework.Tools.MetadataProcessor
             yield return context.ResourceFileTable;
 
             yield return nanoEmptyTable.Instance;
+        }
+
+        /// <summary>
+        /// Pins a base type or an implemented interface.
+        /// </summary>
+        private void PinSupertype(TypeReference t, HashSet<MetadataToken> set)
+        {
+            set.Add(t.MetadataToken);
+
+            // the signature of a generic one is written from its parts
+            if (t is TypeSpecification)
+            {
+                PinTypeSpecificationParts(t, set);
+            }
         }
 
         /// <summary>
