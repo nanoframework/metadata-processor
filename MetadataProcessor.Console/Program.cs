@@ -43,7 +43,7 @@ namespace nanoFramework.Tools.MetadataProcessor.Console
                 {
                     System.Console.Error.WriteLine(
                         "Unable to parse input assembly file '{0}' - check if path and file exists.", fileName);
-                    Environment.Exit(1);
+                    throw;
                 }
             }
 
@@ -96,10 +96,6 @@ namespace nanoFramework.Tools.MetadataProcessor.Console
                             Path.ChangeExtension(fileName, "dump.txt"));
                         dumper.DumpAll();
                     }
-                }
-                catch (ArgumentException ex)
-                {
-                    System.Console.Error.WriteLine($"Exception minimizing assembly: {ex.Message}.");
                 }
                 catch (Exception)
                 {
@@ -173,6 +169,72 @@ namespace nanoFramework.Tools.MetadataProcessor.Console
 
         public static void Main(string[] args)
         {
+            try
+            {
+                Run(args);
+            }
+            catch (Exception ex)
+            {
+                Environment.ExitCode = 1;
+
+                System.Console.Error.WriteLine(ex.ToString());
+                DeleteOutputs(args);
+            }
+        }
+
+        // includes the outputs of a previous run: none of them can be taken as the result of this one
+        private static void DeleteOutputs(string[] args)
+        {
+            for (var i = 0; i < args.Length; ++i)
+            {
+                var arg = args[i].ToLower(CultureInfo.InvariantCulture);
+
+                if (i + 1 < args.Length)
+                {
+                    try
+                    {
+                        if (arg == "-compile")
+                        {
+                            nanoBuildOutputs.Delete(args[i + 1]);
+                        }
+                        else if (arg == "-generatedependency")
+                        {
+                            File.Delete(args[i + 1]);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Console.Error.WriteLine(ex.ToString());
+                    }
+                }
+
+                // operands aren't options
+                i += OperandCount(arg);
+            }
+        }
+
+        private static int OperandCount(string option)
+        {
+            switch (option)
+            {
+                case "-parse":
+                case "-generatedependency":
+                    return 1;
+
+                case "-compile":
+                case "-loadhints":
+                    return 2;
+
+                case "-generateskeleton":
+                    return 4;
+
+                default:
+                    return 0;
+            }
+        }
+
+        private static void Run(string[] args)
+        {
             FileVersionInfo fileVersion = FileVersionInfo.GetVersionInfo(System.Reflection.Assembly.GetExecutingAssembly().Location);
 
             bool isCoreLibrary = false;
@@ -209,22 +271,21 @@ namespace nanoFramework.Tools.MetadataProcessor.Console
                 }
                 else if (arg == "-parse" && i + 1 < args.Length)
                 {
-                    md.Parse(args[++i]);
+                    md.Parse(args[i + 1]);
+                    i += OperandCount(arg);
                 }
                 else if (arg == "-compile" && i + 2 < args.Length)
                 {
                     if (!bool.TryParse(args[i + 2], out isCoreLibrary))
                     {
-                        System.Console.Error.WriteLine("Bad parameter for compile. IsCoreLib options has to be 'true' or 'false'.");
-
-                        Environment.Exit(1);
+                        throw new ArgumentException("Bad parameter for compile. IsCoreLib options has to be 'true' or 'false'.");
                     }
 
                     md.PeFileName = args[i + 1];
 
                     md.Compile(md.PeFileName, isCoreLibrary);
 
-                    i += 2;
+                    i += OperandCount(arg);
                 }
                 else if (arg == "-verbose")
                 {
@@ -237,7 +298,7 @@ namespace nanoFramework.Tools.MetadataProcessor.Console
                 else if (arg == "-loadhints" && i + 2 < args.Length)
                 {
                     md.AddLoadHint(args[i + 1], args[i + 2]);
-                    i += 2;
+                    i += OperandCount(arg);
                 }
                 else if (arg == "-generateskeleton" && i + 2 < args.Length)
                 {
@@ -249,9 +310,7 @@ namespace nanoFramework.Tools.MetadataProcessor.Console
 
                     if (!bool.TryParse(args[i + 4], out withoutInteropCode))
                     {
-                        System.Console.Error.WriteLine("Bad parameter for generateSkeleton. Generate code without Interop support has to be 'true' or 'false'.");
-
-                        Environment.Exit(1);
+                        throw new ArgumentException("Bad parameter for generateSkeleton. Generate code without Interop support has to be 'true' or 'false'.");
                     }
 
                     md.GenerateSkeleton(
@@ -261,11 +320,12 @@ namespace nanoFramework.Tools.MetadataProcessor.Console
                         withoutInteropCode,
                         isCoreLibrary);
 
-                    i += 4;
+                    i += OperandCount(arg);
                 }
                 else if (arg == "-generatedependency" && i + 1 < args.Length)
                 {
-                    md.GenerateDependency(args[++i]);
+                    md.GenerateDependency(args[i + 1]);
+                    i += OperandCount(arg);
                 }
                 else if (arg == "-dump_all" && i + 1 < args.Length)
                 {
