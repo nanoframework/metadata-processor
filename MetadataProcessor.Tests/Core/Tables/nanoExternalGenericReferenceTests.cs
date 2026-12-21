@@ -21,7 +21,7 @@ namespace nanoFramework.Tools.MetadataProcessor.Tests.Core.Tables
     {
         private const TypeAttributes PublicClass = TypeAttributes.Public | TypeAttributes.Class;
 
-        private sealed class Fixture
+        internal sealed class Fixture
         {
             private readonly AssemblyDefinition _mscorlib = TestObjectHelper.GetmscorlibAssemblyDefinition();
             private readonly LoadHintsAssemblyResolver _resolver;
