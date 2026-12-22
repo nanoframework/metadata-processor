@@ -51,6 +51,8 @@ namespace nanoFramework.Tools.MetadataProcessor.Tests.Core.Tables
         {
             BuildBody((method, il) =>
             {
+                method.ReturnType = method.Module.TypeSystem.Int32;
+
                 Instruction[] cases = new Instruction[300];
 
                 for (int i = 0; i < cases.Length; i++)
@@ -60,6 +62,7 @@ namespace nanoFramework.Tools.MetadataProcessor.Tests.Core.Tables
 
                 il.Emit(OpCodes.Ldc_I4_0);
                 il.Emit(OpCodes.Switch, cases);
+                il.Emit(OpCodes.Ldc_I4_0);
                 il.Emit(OpCodes.Ret);
 
                 foreach (Instruction item in cases)
@@ -125,6 +128,108 @@ namespace nanoFramework.Tools.MetadataProcessor.Tests.Core.Tables
             }));
 
             StringAssert.Contains(exception.Message, $"{EvalStack} (256)");
+        }
+
+        [TestMethod]
+        public void EvalStackDepth_AtMaximumInCatchHandler_IsWritten()
+        {
+            BuildHandler(ExceptionHandlerType.Catch, 0, 254);
+        }
+
+        [DataTestMethod]
+        [DataRow(ExceptionHandlerType.Finally)]
+        [DataRow(ExceptionHandlerType.Fault)]
+        public void EvalStackDepth_StartsEmptyInFinallyAndFaultHandler(ExceptionHandlerType type)
+        {
+            BuildHandler(type, 0, 255);
+
+            Assert.ThrowsExactly<InvalidOperationException>(() => BuildHandler(type, 0, 256));
+        }
+
+        [TestMethod]
+        public void EvalStackDepth_CountsExceptionInFilterBlock()
+        {
+            BuildHandler(ExceptionHandlerType.Filter, 254, 0);
+
+            var exception = Assert.ThrowsExactly<InvalidOperationException>(
+                () => BuildHandler(ExceptionHandlerType.Filter, 255, 0));
+
+            StringAssert.Contains(exception.Message, $"{EvalStack} (256)");
+        }
+
+        [TestMethod]
+        public void EvalStackDepth_CountsExceptionInFilterHandler()
+        {
+            BuildHandler(ExceptionHandlerType.Filter, 0, 254);
+
+            var exception = Assert.ThrowsExactly<InvalidOperationException>(
+                () => BuildHandler(ExceptionHandlerType.Filter, 0, 255));
+
+            StringAssert.Contains(exception.Message, $"{EvalStack} (256)");
+        }
+
+        // the filter block (filter only) and the handler push the given number of values on top of what they start with
+        private static void BuildHandler(ExceptionHandlerType type, int filterPushes, int handlerPushes)
+        {
+            BuildBody((method, il) =>
+            {
+                Instruction tryStart = il.Create(OpCodes.Nop);
+                Instruction filterStart = il.Create(OpCodes.Nop);
+                Instruction handlerStart = il.Create(OpCodes.Nop);
+                Instruction end = il.Create(OpCodes.Ret);
+
+                il.Append(tryStart);
+                il.Emit(OpCodes.Leave, end);
+
+                if (type == ExceptionHandlerType.Filter)
+                {
+                    il.Append(filterStart);
+
+                    for (int i = 0; i < filterPushes; i++)
+                    {
+                        il.Emit(OpCodes.Ldc_I4_0);
+                    }
+
+                    il.Emit(OpCodes.Endfilter);
+                }
+
+                il.Append(handlerStart);
+
+                for (int i = 0; i < handlerPushes; i++)
+                {
+                    il.Emit(OpCodes.Ldc_I4_0);
+                }
+
+                if (type == ExceptionHandlerType.Finally || type == ExceptionHandlerType.Fault)
+                {
+                    il.Emit(OpCodes.Endfinally);
+                }
+                else
+                {
+                    il.Emit(OpCodes.Leave, end);
+                }
+
+                il.Append(end);
+
+                var handler = new ExceptionHandler(type)
+                {
+                    TryStart = tryStart,
+                    TryEnd = type == ExceptionHandlerType.Filter ? filterStart : handlerStart,
+                    HandlerStart = handlerStart,
+                    HandlerEnd = end
+                };
+
+                if (type == ExceptionHandlerType.Catch)
+                {
+                    handler.CatchType = method.Module.TypeSystem.Object;
+                }
+                else if (type == ExceptionHandlerType.Filter)
+                {
+                    handler.FilterStart = filterStart;
+                }
+
+                method.Body.ExceptionHandlers.Add(handler);
+            });
         }
 
         private static void BuildBody(Action<MethodDefinition, ILProcessor> emit)
